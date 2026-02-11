@@ -1,28 +1,28 @@
 # Erebor Engine
 
-Eine vollständige, wiederverwendbare Engine für rundenbasierte Roguelike-Spiele in Rust.
+A complete, reusable engine for turn-based roguelike games in Rust.
 
-## Übersicht
+## Overview
 
-Erebor Engine ist eine umfassende Roguelike-Engine, die alle notwendigen Komponenten für die Entwicklung von rundenbasierten Roguelike-Spielen bereitstellt, einschließlich UI-Rendering mit ratatui und einem flexiblen Menü-System.
+Erebor Engine is a comprehensive roguelike engine that provides all necessary components for developing turn-based roguelike games, including UI rendering with ratatui and a flexible menu system.
 
 ### Features
 
-- **Entitätenverwaltung**: Flexibles Entity-System für Spieler, Monster und Items
-- **Kartengenerierung**: Prozeduraler Dungeon-Generator mit Räumen und Korridoren
-- **Kampfsystem**: Konfigurierbares rundenbasiertes Kampfsystem
-- **Rundenverwaltung**: State Machine für Turn-Management
-- **FOV (Field of View)**: Sichtfeld-Berechnung mit Shadowcasting
-- **Position-Utilities**: Distanzberechnungen (euklidisch, Manhattan)
-- **Input-System**: Action-basiertes Input-Handling mit Tastatur-Mapping
-- **UI-Rendering**: Vollständiges ratatui-basiertes UI mit mehreren Panels und Menüs
-- **Menü-System**: Flexibles Menü-System mit Navigation und thematischer Anpassbarkeit
-- **Spiellogik**: Komplettes Game-State-Management mit Menü-Integration
+- **Entity Management**: Flexible entity system for players, monsters and items
+- **Map Generation**: Procedural dungeon generator with rooms and corridors
+- **Combat System**: Configurable turn-based combat system
+- **Turn Management**: State machine for turn management
+- **FOV (Field of View)**: Field of view calculation with shadowcasting
+- **Position Utilities**: Distance calculations (euclidean, Manhattan)
+- **Input System**: Action-based input handling with keyboard mapping
+- **UI Rendering**: Complete ratatui-based UI with multiple panels and menus
+- **Menu System**: Flexible menu system with navigation and thematic customization
+- **Game Logic**: Complete game state management with menu integration
 
-## Module
+## Modules
 
 ### `entity`
-Definiert Entitäten mit Eigenschaften wie Position, Erscheinungsbild und Kampfwerten.
+Defines entities with properties like position, appearance, and combat stats.
 
 ```rust
 use erebor_engine::{Entity, EntityType, CombatStats, Position};
@@ -38,17 +38,17 @@ let player = Entity::new(
 ```
 
 ### `map`
-Kartengenerierung und -verwaltung mit verschiedenen Tile-Typen.
+Map generation and management with various tile types.
 
 ```rust
 use erebor_engine::Map;
 
-// Generiere einen prozeduralen Dungeon
+// Generate a procedural dungeon
 let map = Map::generate_dungeon(80, 50, 20);
 ```
 
 ### `combat`
-Kampfsystem mit Schadenberechnung.
+Combat system with damage calculation.
 
 ```rust
 use erebor_engine::resolve_combat;
@@ -62,7 +62,7 @@ if let Some(result) = resolve_combat(&mut attacker, &mut defender) {
 ```
 
 ### `turn`
-Rundenbasierte Spielsteuerung.
+Turn-based game control.
 
 ```rust
 use erebor_engine::TurnManager;
@@ -71,21 +71,44 @@ let mut turn_manager = TurnManager::new();
 turn_manager.next_turn();
 ```
 
+### `fov`
+Field of view calculation using shadowcasting algorithm.
+
+```rust
+use erebor_engine::{calculate_fov, Map, Position};
+
+let visible = calculate_fov(&map, Position::new(10, 10), 8);
+```
+
 ### `input`
-Action-basiertes Input-System für Tastatureingaben.
+Action-based input system for keyboard input.
 
 ```rust
 use erebor_engine::{PlayerAction, Game};
 use crossterm::event::{KeyEvent, KeyCode};
 
-let key = KeyEvent::from(KeyCode::Char('h'));
+let key = KeyEvent::from(KeyCode::Char('w'));
 let action = PlayerAction::from_key(key);
 let mut game = Game::new();
 game.handle_action(action);
 ```
 
+### `menu`
+Flexible menu system with navigation.
+
+```rust
+use erebor_engine::{Menu, MenuItem, MenuAction};
+
+let items = vec![
+    MenuItem::new("New Game", MenuAction::NewGame),
+    MenuItem::new("Quit", MenuAction::Quit),
+];
+let mut menu = Menu::new(items);
+menu.move_down();
+```
+
 ### `ui`
-Vollständiges UI-Rendering mit ratatui.
+Complete UI rendering with ratatui.
 
 ```rust
 use erebor_engine::{Game, render_ui};
@@ -95,53 +118,63 @@ terminal.draw(|f| render_ui(f, &game))?;
 ```
 
 ### `game`
-Komplettes Spielzustands-Management.
+Complete game state management.
 
 ```rust
-use erebor_engine::Game;
+use erebor_engine::{Game, PlayerAction};
 
 let mut game = Game::new();
-// Spiel läuft automatisch mit handle_action
+game.handle_action(PlayerAction::Move(0, -1)); // Move up
+game.process_turn();
 ```
 
-### `menu`
-Flexibles Menü-System mit Navigation.
+## Usage Example
 
 ```rust
-use erebor_engine::{Menu, MenuItem, MenuAction, GameContext};
+use erebor_engine::{Game, GameContext, MenuItem, MenuAction, PlayerAction};
 
-let logo = vec!["MY GAME".to_string()];
-
-let main_menu_items = vec![
-    MenuItem::new("Start Game", MenuAction::NewGame),
-    MenuItem::new("Quit", MenuAction::Quit),
+// Create menu items with your theme
+let menu_items = vec![
+    MenuItem::new("Start Adventure", MenuAction::NewGame),
+    MenuItem::new("Exit", MenuAction::Quit),
 ];
 
-let pause_menu_items = vec![
-    MenuItem::new("Resume", MenuAction::Resume),
-    MenuItem::new("Restart", MenuAction::Restart),
-    MenuItem::new("Quit", MenuAction::Quit),
-];
+// Create game context
+let mut ctx = GameContext::new(menu_items, pause_items, logo);
 
-let mut ctx = GameContext::new(main_menu_items, pause_menu_items, logo);
+// In your game loop
+loop {
+    let action = get_player_input();
+    
+    match ctx.state {
+        GameState::Playing => {
+            if let Some(game) = &mut ctx.game {
+                game.handle_action(action);
+            }
+        }
+        // Handle other states...
+        _ => {}
+    }
+}
 ```
 
-## Dependencies
+## Architecture
 
-- `rand` - Zufallszahlengenerierung
-- `serde` - Serialisierung/Deserialisierung
-- `ratatui` - Terminal-UI-Framework
-- `crossterm` - Plattformübergreifende Terminal-Manipulation
+The engine follows a clean separation of concerns:
 
-## Verwendung
+- **Core Logic** (`entity`, `map`, `combat`, `turn`, `fov`, `position`): Game mechanics independent of UI
+- **Input/Output** (`input`, `ui`, `menu`): User interaction and rendering
+- **Game State** (`game`): Ties everything together
 
-Füge diese Bibliothek zu deinem `Cargo.toml` hinzu:
+This makes it easy to:
+- Test game logic without UI
+- Replace the UI system (e.g., use a different framework instead of ratatui)
+- Reuse the engine for different roguelike games
 
-```toml
-[dependencies]
-erebor-engine = { path = "../erebor-engine" }
-```
+## Example Projects
 
-## Lizenz
+- **erebor**: A Lord of the Rings themed roguelike game using this engine
 
-Siehe LICENSE-Datei.
+## License
+
+Licensed under the GNU General Public License v2.0 - see the [LICENSE](LICENSE) file for details.

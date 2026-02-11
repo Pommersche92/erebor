@@ -1,3 +1,26 @@
+// Erebor - A Lord of the Rings themed roguelike game
+// Copyright (C) 2026  Raimo
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+//! User interface rendering with ratatui.
+//!
+//! This module handles all UI rendering using the ratatui terminal UI library.
+//! It provides functions to render the game view, menus, HUD elements including
+//! quest log, minimap, inventory, and combat log.
+
 use crate::{Game, GameContext, GameState, Menu, TurnState};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -7,15 +30,24 @@ use ratatui::{
     Frame,
 };
 
+/// Renders the game context based on current state.
+///
+/// This is the main entry point for UI rendering, which dispatches to
+/// the appropriate rendering function based on game state.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `ctx` - The game context containing state and game data
 pub fn render_game_context(f: &mut Frame, ctx: &GameContext) {
     match ctx.state {
         GameState::MainMenu => render_menu(f, &ctx.main_menu, &ctx.logo, "Main Menu"),
         GameState::Paused => {
-            // Render game im Hintergrund
+            // Render game in background
             if let Some(game) = &ctx.game {
                 render_ui(f, game);
             }
-            // Render pause menu darüber
+            // Render pause menu overlay
             render_menu_overlay(f, &ctx.pause_menu, &ctx.logo, "Paused");
         }
         GameState::Playing => {
@@ -26,10 +58,18 @@ pub fn render_game_context(f: &mut Frame, ctx: &GameContext) {
     }
 }
 
+/// Renders a menu screen with logo and menu items.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `menu` - The menu to display
+/// * `logo` - ASCII art logo lines
+/// * `_title` - Title for the menu (currently unused)
 pub fn render_menu(f: &mut Frame, menu: &Menu, logo: &[String], _title: &str) {
     let size = f.area();
 
-    // Zentriertes Layout
+    // Centered layout
     let vertical_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -49,7 +89,7 @@ pub fn render_menu(f: &mut Frame, menu: &Menu, logo: &[String], _title: &str) {
         ])
         .split(vertical_chunks[1]);
 
-    // Logo rendern
+    // Render logo
     let logo_lines: Vec<Line> = logo
         .iter()
         .map(|line| Line::from(Span::styled(line.clone(), Style::default().fg(Color::Cyan))))
@@ -58,7 +98,7 @@ pub fn render_menu(f: &mut Frame, menu: &Menu, logo: &[String], _title: &str) {
     let logo_paragraph = Paragraph::new(logo_lines).alignment(Alignment::Center);
     f.render_widget(logo_paragraph, horizontal_chunks[1]);
 
-    // Menü-Items rendern
+    // Render menu items
     let menu_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
@@ -89,10 +129,20 @@ pub fn render_menu(f: &mut Frame, menu: &Menu, logo: &[String], _title: &str) {
     f.render_widget(list, menu_chunks[1]);
 }
 
+/// Renders a menu overlay with a black background.
+///
+/// Used for the pause menu to display over the game view.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `menu` - The menu to display
+/// * `logo` - ASCII art logo lines
+/// * `_title` - Title for the menu (currently unused)
 pub fn render_menu_overlay(f: &mut Frame, menu: &Menu, logo: &[String], _title: &str) {
     let size = f.area();
 
-    // Vollständiger schwarzer Hintergrund - Fülle jeden Bereich
+    // Complete black background - fill every area
     let background_lines: Vec<Line> = (0..size.height)
         .map(|_| {
             Line::from(
@@ -105,7 +155,7 @@ pub fn render_menu_overlay(f: &mut Frame, menu: &Menu, logo: &[String], _title: 
         .style(Style::default().bg(Color::Black).fg(Color::Black));
     f.render_widget(background, size);
 
-    // Overlay-Bereich
+    // Overlay area
     let vertical_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -125,7 +175,7 @@ pub fn render_menu_overlay(f: &mut Frame, menu: &Menu, logo: &[String], _title: 
         ])
         .split(vertical_chunks[1]);
 
-    // Logo-Block
+    // Logo block
     let logo_block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(Color::Cyan))
@@ -144,7 +194,7 @@ pub fn render_menu_overlay(f: &mut Frame, menu: &Menu, logo: &[String], _title: 
         .style(Style::default().bg(Color::Black));
     f.render_widget(logo_paragraph, logo_inner);
 
-    // Menü-Block
+    // Menu block
     let menu_horizontal_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
@@ -185,39 +235,52 @@ pub fn render_menu_overlay(f: &mut Frame, menu: &Menu, logo: &[String], _title: 
     f.render_widget(list, menu_inner);
 }
 
+/// Renders the main game UI with all panels.
+///
+/// Layout consists of:
+/// - Left: Quest log
+/// - Center top: Game view
+/// - Center bottom: Combat log
+/// - Right top: Minimap
+/// - Right bottom: Inventory and stats
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `game` - The game state to render
 pub fn render_ui(f: &mut Frame, game: &Game) {
     let size = f.area();
 
-    // Hauptlayout: Links (Questlog), Mitte (Spiel + Log), Rechts (Minimap + Inventar)
+    // Main layout: Left (Quest log), Center (Game + Log), Right (Minimap + Inventory)
     let main_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Length(25), // Questlog links
-            Constraint::Min(40),    // Spiel + Log (Mitte)
-            Constraint::Length(25), // Minimap + Inventar rechts
+            Constraint::Length(25), // Quest log left
+            Constraint::Min(40),    // Game + Log (center)
+            Constraint::Length(25), // Minimap + Inventory right
         ])
         .split(size);
 
-    // Mittlerer Bereich: Oben (Spielfeld), Unten (Kampflog)
+    // Center area: Top (Game view), Bottom (Combat log)
     let middle_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Min(30),    // Spielbereich
-            Constraint::Length(12), // Kampflog
+            Constraint::Min(30),    // Game area
+            Constraint::Length(12), // Combat log
         ])
         .split(main_chunks[1]);
 
-    // Rechter Bereich: Oben (Minimap), Unten (Inventar)
-    // Minimap muss quadratisch sein: 25 Zeichen breit = 25 Zeilen hoch (inkl. Border)
+    // Right area: Top (Minimap), Bottom (Inventory)
+    // Minimap must be square: 25 characters wide = 25 lines high (including border)
     let right_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(27), // Minimap (quadratisch: 25 Breite + 2 Border = 27 Höhe für Ausgleich)
-            Constraint::Min(10),    // Inventar
+            Constraint::Length(27), // Minimap (square: 25 width + 2 border = 27 height for balance)
+            Constraint::Min(10),    // Inventory
         ])
         .split(main_chunks[2]);
 
-    // Render alle Panels
+    // Render all panels
     render_questlog(f, main_chunks[0], game);
     render_game_view(f, middle_chunks[0], game);
     render_combat_log(f, middle_chunks[1], game);
@@ -225,6 +288,13 @@ pub fn render_ui(f: &mut Frame, game: &Game) {
     render_inventory(f, right_chunks[1], game);
 }
 
+/// Renders the quest log panel.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `area` - The rectangular area to render in
+/// * `game` - The game state containing quests
 fn render_questlog(f: &mut Frame, area: Rect, game: &Game) {
     let block = Block::default()
         .title("Quests")
@@ -241,11 +311,21 @@ fn render_questlog(f: &mut Frame, area: Rect, game: &Game) {
     f.render_widget(list, area);
 }
 
+/// Renders the main game view showing the map, player, and entities.
+///
+/// The view is centered on the player with a camera system.
+/// Shows visible tiles in color, revealed tiles in dark gray, and unexplored in black.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `area` - The rectangular area to render in
+/// * `game` - The game state to render
 fn render_game_view(f: &mut Frame, area: Rect, game: &Game) {
     let title = if game.turn_manager.state == TurnState::GameOver {
-        "Erebor - GAME OVER (ESC = Menü)"
+        "Erebor - GAME OVER (ESC = Menu)"
     } else {
-        "Erebor (WASD = Bewegung, ESC = Pause)"
+        "Erebor (WASD = Movement, ESC = Pause)"
     };
 
     let block = Block::default()
@@ -256,14 +336,14 @@ fn render_game_view(f: &mut Frame, area: Rect, game: &Game) {
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    // Berechne sichtbaren Bereich
+    // Calculate visible area
     let view_width = inner.width as i32;
     let view_height = inner.height as i32;
 
     let camera_x = game.player.position.x - view_width / 2;
     let camera_y = game.player.position.y - view_height / 2;
 
-    // Render Map
+    // Render map
     let mut lines = Vec::new();
     for y in 0..view_height {
         let mut spans = Vec::new();
@@ -308,6 +388,16 @@ fn render_game_view(f: &mut Frame, area: Rect, game: &Game) {
     f.render_widget(paragraph, inner);
 }
 
+/// Renders the minimap showing the overall dungeon layout.
+///
+/// The minimap scales the full map down to fit in a small area.
+/// Shows player position, monsters, and terrain.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `area` - The rectangular area to render in
+/// * `game` - The game state to render
 fn render_minimap(f: &mut Frame, area: Rect, game: &Game) {
     let block = Block::default()
         .title("Minimap")
@@ -317,11 +407,11 @@ fn render_minimap(f: &mut Frame, area: Rect, game: &Game) {
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    // Skalierung: Map (80x45) -> Minimap (inner.width x inner.height)
+    // Scaling: Map (80x45) -> Minimap (inner.width x inner.height)
     let scale_x = game.map.width as f32 / inner.width as f32;
     let scale_y = game.map.height as f32 / inner.height as f32;
 
-    // Sammle Monster-Positionen für schnellere Lookup
+    // Collect monster positions for faster lookup
     let monster_positions: std::collections::HashSet<crate::Position> = game
         .monsters
         .iter()
@@ -333,12 +423,12 @@ fn render_minimap(f: &mut Frame, area: Rect, game: &Game) {
     for y in 0..inner.height {
         let mut spans = Vec::new();
         for x in 0..inner.width {
-            // Sample die Map-Position für dieses Minimap-Pixel (center-sampling)
+            // Sample the map position for this minimap pixel (center-sampling)
             let map_x = ((x as f32 + 0.5) * scale_x) as i32;
             let map_y = ((y as f32 + 0.5) * scale_y) as i32;
             let pos = crate::Position::new(map_x, map_y);
 
-            // Prüfe was an dieser EXAKTEN Position ist  (Priorität: Spieler > Monster > Terrain)
+            // Check what's at this EXACT position (Priority: Player > Monster > Terrain)
             let (glyph, color) = if pos == game.player.position {
                 ('@', Color::Green)
             } else if monster_positions.contains(&pos) {
@@ -362,13 +452,20 @@ fn render_minimap(f: &mut Frame, area: Rect, game: &Game) {
     f.render_widget(paragraph, inner);
 }
 
+/// Renders the combat log showing recent messages.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `area` - The rectangular area to render in
+/// * `game` - The game state containing messages
 fn render_combat_log(f: &mut Frame, area: Rect, game: &Game) {
     let block = Block::default()
-        .title("Kampflog")
+        .title("Combat Log")
         .borders(Borders::ALL)
         .border_style(Style::default().fg(Color::Red));
 
-    // Zeige nur die letzten Nachrichten
+    // Show only the most recent messages
     let max_messages = area.height.saturating_sub(2) as usize;
     let start_idx = game.message_log.len().saturating_sub(max_messages);
     let messages: Vec<ListItem> = game.message_log[start_idx..]
@@ -380,13 +477,20 @@ fn render_combat_log(f: &mut Frame, area: Rect, game: &Game) {
     f.render_widget(list, area);
 }
 
+/// Renders the inventory panel with player stats and items.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `area` - The rectangular area to render in
+/// * `game` - The game state containing inventory and stats
 fn render_inventory(f: &mut Frame, area: Rect, game: &Game) {
     let block = Block::default()
-        .title("Inventar")
+        .title("Inventory")
         .borders(Borders::ALL)
         .border_style(Style::default().fg(Color::Green));
 
-    // Spieler-Stats oben
+    // Player stats at top
     let stats_height = 6;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -395,7 +499,7 @@ fn render_inventory(f: &mut Frame, area: Rect, game: &Game) {
 
     f.render_widget(block, area);
 
-    // Stats anzeigen
+    // Display stats
     if let Some(stats) = &game.player.stats {
         let stats_text = vec![
             Line::from(Span::styled(
@@ -403,15 +507,15 @@ fn render_inventory(f: &mut Frame, area: Rect, game: &Game) {
                 Style::default().add_modifier(Modifier::BOLD),
             )),
             Line::from(format!("HP: {}/{}", stats.hp, stats.max_hp)),
-            Line::from(format!("Angriff: {}", stats.attack)),
-            Line::from(format!("Verteidigung: {}", stats.defense)),
-            Line::from(format!("Runde: {}", game.turn_manager.turn_count)),
+            Line::from(format!("Attack: {}", stats.attack)),
+            Line::from(format!("Defense: {}", stats.defense)),
+            Line::from(format!("Turn: {}", game.turn_manager.turn_count)),
         ];
         let stats_paragraph = Paragraph::new(stats_text);
         f.render_widget(stats_paragraph, chunks[0]);
     }
 
-    // Inventar Items
+    // Inventory items
     let items: Vec<ListItem> = game
         .inventory
         .iter()

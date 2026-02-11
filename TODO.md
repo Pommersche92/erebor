@@ -1,51 +1,51 @@
-# Mögliche Erweiterungen für Erebor
+# Possible Extensions for Erebor
 
-## Kurzfristig
+## Short-term
 
-- [ ] Items aufhebbar machen und ins Inventar legen
-- [ ] Heiltränke verwendbar machen
-- [ ] Waffen und Rüstung mit verschiedenen Werten
-- [ ] Erfahrungspunkte und Level-System
-- [ ] Unterschiedliche Dungeon-Ebenen mit Treppen
+- [ ] Make items pickable and add to inventory
+- [ ] Make healing potions usable
+- [ ] Weapons and armor with different values
+- [ ] Experience points and leveling system
+- [ ] Different dungeon levels with stairs
 
-## Mittelfristig
+## Mid-term
 
-- [ ] Verschiedene Angriffs-Skills
-- [ ] Magie-System mit Mana
-- [ ] Mehr Monstertypen mit speziellen Fähigkeiten
-- [ ] Zufällige Ereignisse im Dungeon
-- [ ] Speichern/Laden von Spielständen
-- [ ] Schleichen und kritische Treffer
-- [ ] Hunger-System
-- [ ] Sound-Effekte (optional mit crossterm bells)
+- [ ] Different attack skills
+- [ ] Magic system with mana
+- [ ] More monster types with special abilities
+- [ ] Random events in the dungeon
+- [ ] Save/Load game states
+- [ ] Stealth and critical hits
+- [ ] Hunger system
+- [ ] Sound effects (optional with crossterm bells)
 
-## Langfristig
+## Long-term
 
-- [ ] Mehrere Dungeon-Generierungs-Algorithmen
-- [ ] Verschiedene Biome (Höhlen, Katakomben, etc.)
-- [ ] NPCs und Quests
-- [ ] Handelssystem
-- [ ] Permadeath mit High-Score-Liste
-- [ ] Achievements/Erfolge
-- [ ] Mod-Support
+- [ ] Multiple dungeon generation algorithms
+- [ ] Different biomes (caves, catacombs, etc.)
+- [ ] NPCs and quests
+- [ ] Trading system
+- [ ] Permadeath with high-score list
+- [ ] Achievements
+- [ ] Mod support
 - [ ] Multiplayer (turn-based)
 
-## UI-Verbesserungen
+## UI Improvements
 
-- [ ] Ausrüstungs-Screen
-- [ ] Charakterbogen mit detaillierter Stats-Ansicht
-- [ ] Hilfe-Screen mit Tastatur-Layout
-- [ ] Animationen für Kämpfe
-- [ ] Farbige Nachrichten nach Typ (Schaden rot, Heilung grün, etc.)
-- [ ] Tooltips beim Hovern über Felder (mit Maus-Support)
-- [ ] Bessere Minimap mit unterschiedlichen Farben für verschiedene Bereiche
+- [ ] Equipment screen
+- [ ] Character sheet with detailed stats view
+- [ ] Help screen with keyboard layout
+- [ ] Combat animations
+- [ ] Colored messages by type (damage red, healing green, etc.)
+- [ ] Tooltips when hovering over tiles (with mouse support)
+- [ ] Better minimap with different colors for different areas
 
-## Engine-Verbesserungen
+## Engine Improvements
 
-- [ ] Pathfinding für Monster (A* Algorithmus)
-- [ ] Besseres FOV mit Schatten
-- [ ] Noise-generierte Dungeons (Perlin/Simplex Noise)
-- [ ] ECS (Entity Component System) für bessere Performance
-- [ ] Serialisierung für Save/Load
-- [ ] Unit-Tests für alle Engine-Komponenten
-- [ ] Benchmarks für Performance-kritische Teile
+- [ ] Pathfinding for monsters (A* algorithm)
+- [ ] Better FOV with shadows
+- [ ] Noise-generated dungeons (Perlin/Simplex noise)
+- [ ] ECS (Entity Component System) for better performance
+- [ ] Serialization for save/load
+- [ ] Unit tests for all engine components
+- [ ] Benchmarks for performance-critical parts

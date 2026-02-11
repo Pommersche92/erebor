@@ -1,7 +1,29 @@
+// Erebor - A Lord of the Rings themed roguelike game
+// Copyright (C) 2026  Raimo
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+//! Event handling for game input.
+//!
+//! This module processes keyboard events and routes them to the appropriate
+//! handler based on the current game state (main menu, paused, or playing).
+
 use crossterm::event::{Event, KeyEvent};
 use erebor_engine::{GameContext, GameState, PlayerAction};
 
-/// Verarbeitet Events und gibt zurück, ob das Spiel beendet werden soll
+/// Processes events and returns whether the game should exit
 pub fn handle_event(ctx: &mut GameContext, event: Event) -> bool {
     if let Event::Key(key) = event {
         match ctx.state {
@@ -14,7 +36,7 @@ pub fn handle_event(ctx: &mut GameContext, event: Event) -> bool {
     }
 }
 
-/// Verarbeitet Eingaben im Hauptmenü
+/// Processes input in the main menu
 fn handle_main_menu_input(ctx: &mut GameContext, key: KeyEvent) -> bool {
     let action = PlayerAction::from_key_menu(key);
     match action {
@@ -38,7 +60,7 @@ fn handle_main_menu_input(ctx: &mut GameContext, key: KeyEvent) -> bool {
     }
 }
 
-/// Verarbeitet Eingaben im Pause-Menü
+/// Processes input in the pause menu
 fn handle_pause_menu_input(ctx: &mut GameContext, key: KeyEvent) -> bool {
     let action = PlayerAction::from_key_menu(key);
     match action {
@@ -66,7 +88,7 @@ fn handle_pause_menu_input(ctx: &mut GameContext, key: KeyEvent) -> bool {
     }
 }
 
-/// Verarbeitet Eingaben während des Spiels
+/// Processes input during gameplay
 fn handle_game_input(ctx: &mut GameContext, key: KeyEvent) -> bool {
     let action = PlayerAction::from_key(key);
     match action {

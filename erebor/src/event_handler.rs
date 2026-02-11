@@ -21,7 +21,7 @@
 //! handler based on the current game state (main menu, paused, or playing).
 
 use crossterm::event::{Event, KeyEvent};
-use erebor_engine::{GameContext, GameState, PlayerAction};
+use erebor_engine::{GameContext, GameState, PlayerAction, ViewMode};
 
 /// Processes events and returns whether the game should exit
 pub fn handle_event(ctx: &mut GameContext, event: Event) -> bool {
@@ -90,7 +90,16 @@ fn handle_pause_menu_input(ctx: &mut GameContext, key: KeyEvent) -> bool {
 
 /// Processes input during gameplay
 fn handle_game_input(ctx: &mut GameContext, key: KeyEvent) -> bool {
-    let action = PlayerAction::from_key(key);
+    // Get the appropriate action based on view mode
+    let action = if let Some(game) = &ctx.game {
+        match game.view_mode {
+            ViewMode::TopDown => PlayerAction::from_key(key),
+            ViewMode::FirstPerson => PlayerAction::from_key_first_person(key),
+        }
+    } else {
+        PlayerAction::from_key(key)
+    };
+    
     match action {
         PlayerAction::Pause => {
             ctx.pause();

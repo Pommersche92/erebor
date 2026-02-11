@@ -33,6 +33,8 @@
 //! - `ui`: User interface rendering with ratatui
 //! - `game`: Main game logic and state management
 //! - `menu`: Menu system for main menu and pause menu
+//! - `view_mode`: View mode and direction handling for first-person view
+//! - `raycaster`: Raycasting first-person renderer
 
 pub mod entity;
 pub mod map;
@@ -44,10 +46,13 @@ pub mod input;
 pub mod ui;
 pub mod game;
 pub mod menu;
+pub mod view_mode;
+pub mod raycaster;
 
 pub use entity::*;
 pub use map::*;
 pub use position::*;
+pub use view_mode::*;
 pub use combat::*;
 pub use turn::*;
 pub use fov::*;

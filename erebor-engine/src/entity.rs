@@ -65,8 +65,10 @@ pub struct Entity {
     pub name: String,
     /// Current position in the world
     pub position: Position,
-    /// Character used to render the entity
+    /// Character used to render the entity in 2D top-down view
     pub glyph: char,
+    /// ASCII art for first-person 3D view (multi-line representation)
+    pub ascii_art_3d: Vec<String>,
     /// Type classification of the entity
     pub entity_type: EntityType,
     /// Whether this entity blocks movement
@@ -98,13 +100,13 @@ impl Entity {
     /// * `id` - Unique identifier for the entity
     /// * `name` - Display name
     /// * `position` - Starting position
-    /// * `glyph` - Character to render the entity
+    /// * `glyph` - Character to render the entity in 2D view
     /// * `entity_type` - Type classification
     /// * `blocks_movement` - Whether the entity blocks movement
     ///
     /// # Returns
     ///
-    /// A new entity without combat stats. Use `with_stats()` to add them.
+    /// A new entity without combat stats or 3D art. Use `with_stats()` and `with_ascii_art_3d()` to add them.
     pub fn new(
         id: usize,
         name: String,
@@ -118,10 +120,25 @@ impl Entity {
             name,
             position,
             glyph,
+            ascii_art_3d: Vec::new(),
             entity_type,
             blocks_movement,
             stats: None,
         }
+    }
+    
+    /// Adds ASCII art for first-person 3D view to this entity.
+    ///
+    /// # Arguments
+    ///
+    /// * `ascii_art` - Multi-line ASCII art representation
+    ///
+    /// # Returns
+    ///
+    /// The entity with 3D ASCII art attached
+    pub fn with_ascii_art_3d(mut self, ascii_art: Vec<String>) -> Self {
+        self.ascii_art_3d = ascii_art;
+        self
     }
 
     /// Adds combat statistics to this entity.

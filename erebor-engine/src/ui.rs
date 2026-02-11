@@ -21,7 +21,7 @@
 //! It provides functions to render the game view, menus, HUD elements including
 //! quest log, minimap, inventory, and combat log.
 
-use crate::{Game, GameContext, GameState, Menu, TurnState};
+use crate::{Game, GameContext, GameState, Menu, TurnState, ViewMode};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -315,6 +315,7 @@ fn render_questlog(f: &mut Frame, area: Rect, game: &Game) {
 ///
 /// The view is centered on the player with a camera system.
 /// Shows visible tiles in color, revealed tiles in dark gray, and unexplored in black.
+/// Switches between top-down and first-person view based on game.view_mode.
 ///
 /// # Arguments
 ///
@@ -322,10 +323,18 @@ fn render_questlog(f: &mut Frame, area: Rect, game: &Game) {
 /// * `area` - The rectangular area to render in
 /// * `game` - The game state to render
 fn render_game_view(f: &mut Frame, area: Rect, game: &Game) {
+    match game.view_mode {
+        ViewMode::TopDown => render_game_view_topdown(f, area, game),
+        ViewMode::FirstPerson => render_game_view_firstperson(f, area, game),
+    }
+}
+
+/// Renders the top-down 2D view of the game.
+fn render_game_view_topdown(f: &mut Frame, area: Rect, game: &Game) {
     let title = if game.turn_manager.state == TurnState::GameOver {
         "Erebor - GAME OVER (ESC = Menu)"
     } else {
-        "Erebor (WASD = Movement, ESC = Pause)"
+        "Erebor (WASD = Move, TAB = Toggle View, ESC = Pause)"
     };
 
     let block = Block::default()
@@ -374,6 +383,98 @@ fn render_game_view(f: &mut Frame, area: Rect, game: &Game) {
                 }
             } else {
                 (' ', Color::Black)
+            };
+
+            spans.push(Span::styled(
+                glyph.to_string(),
+                Style::default().fg(color),
+            ));
+        }
+        lines.push(Line::from(spans));
+    }
+
+    let paragraph = Paragraph::new(lines);
+    f.render_widget(paragraph, inner);
+}
+
+/// Renders the first-person 3D raycasting view of the game.
+fn render_game_view_firstperson(f: &mut Frame, area: Rect, game: &Game) {
+    use crate::raycaster::Raycaster;
+    
+    let direction_str = match game.camera_direction {
+        crate::Direction::North => "N",
+        crate::Direction::East => "E",
+        crate::Direction::South => "S",
+        crate::Direction::West => "W",
+    };
+    
+    let title = if game.turn_manager.state == TurnState::GameOver {
+        format!("Erebor [FP:{}] - GAME OVER (ESC = Menu)", direction_str)
+    } else {
+        format!("Erebor [FP:{}] (WASD = Move, QE = Turn, TAB = Toggle View)", direction_str)
+    };
+
+    let block = Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Magenta));
+
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let screen_width = inner.width as usize;
+    let screen_height = inner.height as usize;
+
+    // Create raycaster
+    let mut raycaster = Raycaster::new();
+    raycaster.num_rays = screen_width;
+
+    // Cast rays
+    let rays = raycaster.cast_rays(&game.map, game.player.position, game.camera_direction);
+
+    // Render the 3D view
+    let mut lines = Vec::new();
+    for y in 0..screen_height {
+        let mut spans = Vec::new();
+        for x in 0..screen_width {
+            let ray = &rays[x];
+            
+            if !ray.hit_wall {
+                // Sky or far distance
+                let c = if y < screen_height / 2 { '·' } else { '.' };
+                spans.push(Span::styled(
+                    c.to_string(),
+                    Style::default().fg(Color::DarkGray),
+                ));
+                continue;
+            }
+
+            let wall_height = raycaster.get_wall_height(ray.distance, screen_height as u16) as usize;
+            let wall_start = (screen_height / 2).saturating_sub(wall_height / 2);
+            let wall_end = wall_start + wall_height;
+
+            let (glyph, color) = if y < wall_start {
+                // Ceiling/sky
+                ('·', Color::DarkGray)
+            } else if y < wall_end {
+                // Wall
+                let wall_char = raycaster.get_wall_char(ray.distance, ray.is_vertical_wall);
+                let wall_color = if ray.distance < 3.0 {
+                    Color::White
+                } else if ray.distance < 6.0 {
+                    Color::Gray
+                } else {
+                    Color::DarkGray
+                };
+                (wall_char, wall_color)
+            } else {
+                // Floor
+                let floor_char = if y < screen_height - screen_height / 4 {
+                    '.'
+                } else {
+                    ','
+                };
+                (floor_char, Color::DarkGray)
             };
 
             spans.push(Span::styled(

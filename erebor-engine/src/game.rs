@@ -22,8 +22,8 @@
 //! such as player movement, combat, monster AI, and field of view updates.
 
 use crate::{
-    calculate_fov, resolve_combat, CombatStats, Entity, EntityType, GameState, Map, Menu,
-    MenuAction, MenuItem, PlayerAction, Position, TurnManager, TurnState,
+    calculate_fov, resolve_combat, CombatStats, Direction, Entity, EntityType, GameState, Map,
+    Menu, MenuAction, MenuItem, PlayerAction, Position, TurnManager, TurnState, ViewMode,
 };
 use rand::Rng;
 use std::collections::HashSet;
@@ -157,6 +157,10 @@ pub struct Game {
     pub inventory: Vec<String>,
     /// Currently visible tile positions
     pub visible_tiles: HashSet<Position>,
+    /// Current view mode (top-down or first-person)
+    pub view_mode: ViewMode,
+    /// Camera direction (for first-person view)
+    pub camera_direction: Direction,
     /// Next available entity ID
     next_entity_id: usize,
 }
@@ -197,6 +201,8 @@ impl Game {
             ],
             inventory: vec!["Sword".to_string(), "Healing Potion".to_string()],
             visible_tiles: HashSet::new(),
+            view_mode: ViewMode::TopDown,
+            camera_direction: Direction::North,
             next_entity_id: 1,
         };
 
@@ -220,26 +226,42 @@ impl Game {
     fn spawn_monsters(&mut self, count: usize) {
         let mut rng = rand::thread_rng();
         let monster_types = [
-            ("Goblin", 'g', 10, 3, 1),
-            ("Orc", 'o', 16, 4, 2),
-            ("Troll", 'T', 25, 6, 3),
+            ("Goblin", 'g', 10, 3, 1, vec![
+                "  ^-^  ".to_string(),
+                " /o o\\ ".to_string(),
+                "  | |  ".to_string(),
+                " /___\\ ".to_string(),
+            ]),
+            ("Orc", 'o', 16, 4, 2, vec![
+                "  _|_  ".to_string(),
+                " (O O) ".to_string(),
+                "  |-|  ".to_string(),
+                " /   \\ ".to_string(),
+            ]),
+            ("Troll", 'T', 25, 6, 3, vec![
+                " /|||\\  ".to_string(),
+                "( 0 0 ) ".to_string(),
+                " | W |  ".to_string(),
+                "/|   |\\ ".to_string(),
+            ]),
         ];
 
         for _ in 0..count {
             if let Some(pos) = self.map.get_random_walkable_position() {
                 // Don't spawn too close to the player
                 if pos.distance_to(&self.player.position) > 5.0 {
-                    let (name, glyph, hp, atk, def) =
-                        monster_types[rng.gen_range(0..monster_types.len())];
+                    let (name, glyph, hp, atk, def, ascii_art) =
+                        &monster_types[rng.gen_range(0..monster_types.len())];
                     let monster = Entity::new(
                         self.next_entity_id,
                         name.to_string(),
                         pos,
-                        glyph,
+                        *glyph,
                         EntityType::Monster,
                         true,
                     )
-                    .with_stats(CombatStats::new(hp, atk, def));
+                    .with_stats(CombatStats::new(*hp, *atk, *def))
+                    .with_ascii_art_3d(ascii_art.clone());
 
                     self.monsters.push(monster);
                     self.next_entity_id += 1;
@@ -280,6 +302,28 @@ impl Game {
                     false
                 }
             }
+            PlayerAction::RotateLeft => {
+                self.camera_direction = self.camera_direction.rotate_left();
+                true
+            }
+            PlayerAction::RotateRight => {
+                self.camera_direction = self.camera_direction.rotate_right();
+                true
+            }
+            PlayerAction::ToggleView => {
+                self.view_mode = match self.view_mode {
+                    ViewMode::TopDown => ViewMode::FirstPerson,
+                    ViewMode::FirstPerson => ViewMode::TopDown,
+                };
+                self.add_message(format!(
+                    "Switched to {} view",
+                    match self.view_mode {
+                        ViewMode::TopDown => "top-down",
+                        ViewMode::FirstPerson => "first-person",
+                    }
+                ));
+                true
+            }
             _ => false,
         }
     }
@@ -288,6 +332,7 @@ impl Game {
     ///
     /// This checks if the target tile is walkable and if there's a monster there.
     /// If a monster is present, combat is initiated instead of moving.
+    /// In first-person mode, movement is relative to camera direction.
     ///
     /// # Arguments
     ///
@@ -298,7 +343,26 @@ impl Game {
     ///
     /// `true` if the action was valid (moved or attacked), `false` if blocked
     fn move_player(&mut self, dx: i32, dy: i32) -> bool {
-        let new_pos = Position::new(self.player.position.x + dx, self.player.position.y + dy);
+        // Transform movement based on view mode and camera direction
+        let (actual_dx, actual_dy) = if self.view_mode == ViewMode::FirstPerson {
+            // In first-person mode, interpret movement relative to camera direction
+            // dx < 0: strafe left, dx > 0: strafe right
+            // dy < 0: move forward, dy > 0: move backward
+            let forward = self.camera_direction.to_vector();
+            let right = self.camera_direction.right_vector();
+            
+            (
+                dy * forward.0 + dx * right.0,
+                dy * forward.1 + dx * right.1,
+            )
+        } else {
+            (dx, dy)
+        };
+        
+        let new_pos = Position::new(
+            self.player.position.x + actual_dx,
+            self.player.position.y + actual_dy,
+        );
 
         // Check if tile is walkable
         if !self.map.is_walkable(new_pos) {

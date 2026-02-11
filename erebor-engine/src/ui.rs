@@ -238,11 +238,12 @@ pub fn render_menu_overlay(f: &mut Frame, menu: &Menu, logo: &[String], _title: 
 /// Renders the main game UI with all panels.
 ///
 /// Layout consists of:
-/// - Left: Quest log
+/// - Left top: Minimap (smaller)
+/// - Left bottom: Quest log
 /// - Center top: Game view
 /// - Center bottom: Combat log
-/// - Right top: Minimap
-/// - Right bottom: Inventory and stats
+/// - Right top: Equipment
+/// - Right bottom: Inventory
 ///
 /// # Arguments
 ///
@@ -251,15 +252,24 @@ pub fn render_menu_overlay(f: &mut Frame, menu: &Menu, logo: &[String], _title: 
 pub fn render_ui(f: &mut Frame, game: &Game) {
     let size = f.area();
 
-    // Main layout: Left (Quest log), Center (Game + Log), Right (Minimap + Inventory)
+    // Main layout: Left (Minimap + Quest log), Center (Game + Log), Right (Equipment + Inventory)
     let main_chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Length(25), // Quest log left
+            Constraint::Length(25), // Minimap + Quest log left
             Constraint::Min(40),    // Game + Log (center)
-            Constraint::Length(25), // Minimap + Inventory right
+            Constraint::Length(25), // Equipment + Inventory right
         ])
         .split(size);
+
+    // Left area: Top (Minimap - smaller), Bottom (Quest log)
+    let left_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(14), // Minimap (half height)
+            Constraint::Min(10),    // Quest log
+        ])
+        .split(main_chunks[0]);
 
     // Center area: Top (Game view), Bottom (Combat log)
     let middle_chunks = Layout::default()
@@ -270,21 +280,21 @@ pub fn render_ui(f: &mut Frame, game: &Game) {
         ])
         .split(main_chunks[1]);
 
-    // Right area: Top (Minimap), Bottom (Inventory)
-    // Minimap must be square: 25 characters wide = 25 lines high (including border)
+    // Right area: Top (Equipment), Bottom (Inventory)
     let right_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(27), // Minimap (square: 25 width + 2 border = 27 height for balance)
+            Constraint::Length(14), // Equipment (same height as minimap)
             Constraint::Min(10),    // Inventory
         ])
         .split(main_chunks[2]);
 
     // Render all panels
-    render_questlog(f, main_chunks[0], game);
+    render_minimap(f, left_chunks[0], game);
+    render_questlog(f, left_chunks[1], game);
     render_game_view(f, middle_chunks[0], game);
     render_combat_log(f, middle_chunks[1], game);
-    render_minimap(f, right_chunks[0], game);
+    render_equipment(f, right_chunks[0], game);
     render_inventory(f, right_chunks[1], game);
 }
 
@@ -429,8 +439,14 @@ fn render_game_view_firstperson(f: &mut Frame, area: Rect, game: &Game) {
     let mut raycaster = Raycaster::new();
     raycaster.num_rays = screen_width;
 
-    // Cast rays
-    let rays = raycaster.cast_rays(&game.map, game.player.position, game.camera_direction);
+    // Cast rays with entity detection
+    let visible_monsters = game.get_visible_monsters();
+    let rays = raycaster.cast_rays_with_entities(
+        &game.map,
+        game.player.position,
+        game.camera_direction,
+        &visible_monsters,
+    );
 
     // Render the 3D view
     let mut lines = Vec::new();
@@ -439,12 +455,38 @@ fn render_game_view_firstperson(f: &mut Frame, area: Rect, game: &Game) {
         for x in 0..screen_width {
             let ray = &rays[x];
             
+            // Check if we hit an entity first
+            if let Some(entity_idx) = ray.hit_entity {
+                let entity = visible_monsters[entity_idx];
+                let entity_height = raycaster.get_wall_height(ray.distance, screen_height as u16) as usize;
+                let entity_start = (screen_height / 2).saturating_sub(entity_height / 2);
+                let entity_end = entity_start + entity_height;
+                
+                if y >= entity_start && y < entity_end {
+                    // Render entity
+                    let line_in_sprite = if entity_height > 0 {
+                        ((y - entity_start) * entity.ascii_art_3d.len()) / entity_height
+                    } else {
+                        0
+                    };
+                    let entity_char = raycaster.get_entity_char(entity, ray, line_in_sprite);
+                    
+                    // Monster in gift green
+                    spans.push(Span::styled(
+                        entity_char.to_string(),
+                        Style::default().fg(Color::Rgb(0, 255, 50)),
+                    ));
+                    continue;
+                }
+            }
+            
             if !ray.hit_wall {
-                // Sky or far distance
-                let c = if y < screen_height / 2 { '·' } else { '.' };
+                // Sky or far distance - use ceiling/floor color
+                let c = ' ';
+                let color = Color::Rgb(40, 40, 40); // Dark gray
                 spans.push(Span::styled(
                     c.to_string(),
-                    Style::default().fg(Color::DarkGray),
+                    Style::default().fg(color).bg(color),
                 ));
                 continue;
             }
@@ -454,32 +496,35 @@ fn render_game_view_firstperson(f: &mut Frame, area: Rect, game: &Game) {
             let wall_end = wall_start + wall_height;
 
             let (glyph, color) = if y < wall_start {
-                // Ceiling/sky
-                ('·', Color::DarkGray)
+                // Ceiling - solid dark gray
+                (' ', Color::Rgb(40, 40, 40))
             } else if y < wall_end {
-                // Wall
+                // Wall - dark red with distance-based shading
                 let wall_char = raycaster.get_wall_char(ray.distance, ray.is_vertical_wall);
-                let wall_color = if ray.distance < 3.0 {
-                    Color::White
-                } else if ray.distance < 6.0 {
-                    Color::Gray
+                let wall_color = if ray.distance < 1.5 {
+                    Color::Rgb(180, 0, 0) // Bright red
+                } else if ray.distance < 3.0 {
+                    Color::Rgb(140, 0, 0) // Medium red
+                } else if ray.distance < 5.0 {
+                    Color::Rgb(100, 0, 0) // Dark red
+                } else if ray.distance < 8.0 {
+                    Color::Rgb(70, 0, 0) // Very dark red
                 } else {
-                    Color::DarkGray
+                    Color::Rgb(40, 0, 0) // Almost black red
                 };
                 (wall_char, wall_color)
             } else {
-                // Floor
-                let floor_char = if y < screen_height - screen_height / 4 {
-                    '.'
-                } else {
-                    ','
-                };
-                (floor_char, Color::DarkGray)
+                // Floor - solid dark gray
+                (' ', Color::Rgb(40, 40, 40))
             };
 
             spans.push(Span::styled(
                 glyph.to_string(),
-                Style::default().fg(color),
+                Style::default().fg(color).bg(if y < wall_start || y >= wall_end {
+                    color // Use color as background for ceiling/floor
+                } else {
+                    Color::Black // Normal background for walls
+                }),
             ));
         }
         lines.push(Line::from(spans));
@@ -627,4 +672,31 @@ fn render_inventory(f: &mut Frame, area: Rect, game: &Game) {
     let inv_block = Block::default().title("Items").borders(Borders::TOP);
     let list = List::new(items).block(inv_block);
     f.render_widget(list, chunks[1]);
+}
+
+/// Renders the equipment panel showing equipped items.
+///
+/// # Arguments
+///
+/// * `f` - The ratatui frame to render to
+/// * `area` - The rectangular area to render in
+/// * `game` - The game state containing equipment
+fn render_equipment(f: &mut Frame, area: Rect, game: &Game) {
+    let block = Block::default()
+        .title("Equipment")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Cyan));
+
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    // Display equipped items
+    let items: Vec<ListItem> = game
+        .equipment
+        .iter()
+        .map(|item| ListItem::new(format!("• {}", item)))
+        .collect();
+
+    let list = List::new(items);
+    f.render_widget(list, inner);
 }

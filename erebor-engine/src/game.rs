@@ -155,6 +155,8 @@ pub struct Game {
     pub quests: Vec<String>,
     /// Player inventory items
     pub inventory: Vec<String>,
+    /// Player equipped items
+    pub equipment: Vec<String>,
     /// Currently visible tile positions
     pub visible_tiles: HashSet<Position>,
     /// Current view mode (top-down or first-person)
@@ -199,7 +201,13 @@ impl Game {
                 "Explore the dungeon".to_string(),
                 "Defeat monsters".to_string(),
             ],
-            inventory: vec!["Sword".to_string(), "Healing Potion".to_string()],
+            inventory: vec!["Healing Potion".to_string(), "Gold Ring".to_string()],
+            equipment: vec![
+                "Helm: Iron Helmet".to_string(),
+                "Armor: Leather Armor".to_string(),
+                "Weapon: Sword".to_string(),
+                "Shield: Wooden Shield".to_string(),
+            ],
             visible_tiles: HashSet::new(),
             view_mode: ViewMode::TopDown,
             camera_direction: Direction::North,
@@ -351,9 +359,10 @@ impl Game {
             let forward = self.camera_direction.to_vector();
             let right = self.camera_direction.right_vector();
             
+            // dy is negative for forward, so we negate it to get the correct direction
             (
-                dy * forward.0 + dx * right.0,
-                dy * forward.1 + dx * right.1,
+                -dy * forward.0 + dx * right.0,
+                -dy * forward.1 + dx * right.1,
             )
         } else {
             (dx, dy)

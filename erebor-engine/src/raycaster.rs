@@ -35,6 +35,12 @@ pub struct RayHit {
     pub hit_position: Position,
     /// Whether the hit was on a horizontal or vertical wall face
     pub is_vertical_wall: bool,
+    /// Optional entity hit (closer than wall)
+    pub hit_entity: Option<usize>,
+    /// The angle of the ray (for entity rendering)
+    pub ray_angle: f32,
+    /// Position from which the ray was cast
+    pub ray_start: Position,
 }
 
 /// Raycaster for rendering first-person view.
@@ -64,6 +70,10 @@ impl Raycaster {
         let ray_dir_x = angle.cos();
         let ray_dir_y = angle.sin();
 
+        // Start from player's exact position (use floats)
+        let ray_x = start_pos.x as f32 + 0.5; // Center of tile
+        let ray_y = start_pos.y as f32 + 0.5;
+
         // DDA algorithm variables
         let mut map_x = start_pos.x;
         let mut map_y = start_pos.y;
@@ -80,18 +90,18 @@ impl Raycaster {
         };
 
         let (step_x, mut side_dist_x) = if ray_dir_x < 0.0 {
-            let dist = (start_pos.x as f32 - map_x as f32) * delta_dist_x;
+            let dist = (ray_x - map_x as f32) * delta_dist_x;
             (-1, dist)
         } else {
-            let dist = (map_x as f32 + 1.0 - start_pos.x as f32) * delta_dist_x;
+            let dist = (map_x as f32 + 1.0 - ray_x) * delta_dist_x;
             (1, dist)
         };
 
         let (step_y, mut side_dist_y) = if ray_dir_y < 0.0 {
-            let dist = (start_pos.y as f32 - map_y as f32) * delta_dist_y;
+            let dist = (ray_y - map_y as f32) * delta_dist_y;
             (-1, dist)
         } else {
-            let dist = (map_y as f32 + 1.0 - start_pos.y as f32) * delta_dist_y;
+            let dist = (map_y as f32 + 1.0 - ray_y) * delta_dist_y;
             (1, dist)
         };
 
@@ -101,17 +111,15 @@ impl Raycaster {
         let mut distance = 0.0;
 
         // DDA loop
-        while !hit && distance < max_distance {
+        while !hit {
             if side_dist_x < side_dist_y {
                 side_dist_x += delta_dist_x;
                 map_x += step_x;
                 is_vertical = true;
-                distance = side_dist_x;
             } else {
                 side_dist_y += delta_dist_y;
                 map_y += step_y;
                 is_vertical = false;
-                distance = side_dist_y;
             }
 
             // Check if ray has hit a wall
@@ -119,13 +127,30 @@ impl Raycaster {
             if !map.in_bounds(pos) || !map.is_walkable(pos) {
                 hit = true;
             }
+            
+            // Calculate distance after determining hit
+            if is_vertical {
+                distance = side_dist_x - delta_dist_x;
+            } else {
+                distance = side_dist_y - delta_dist_y;
+            }
+            
+            if distance >= max_distance {
+                break;
+            }
         }
+
+        // Ensure minimum distance to prevent division by zero
+        distance = distance.max(0.1);
 
         RayHit {
             distance,
             hit_wall: hit,
             hit_position: Position::new(map_x, map_y),
             is_vertical_wall: is_vertical,
+            hit_entity: None,
+            ray_angle: angle,
+            ray_start: start_pos,
         }
     }
 
@@ -154,6 +179,94 @@ impl Raycaster {
             .collect()
     }
 
+    /// Casts all rays with entity detection and returns the hit information for each ray.
+    pub fn cast_rays_with_entities(
+        &self,
+        map: &Map,
+        player_pos: Position,
+        direction: Direction,
+        entities: &[&Entity],
+    ) -> Vec<RayHit> {
+        let base_angle = match direction {
+            Direction::North => -std::f32::consts::PI / 2.0,
+            Direction::East => 0.0,
+            Direction::South => std::f32::consts::PI / 2.0,
+            Direction::West => std::f32::consts::PI,
+        };
+
+        let fov_rad = self.fov.to_radians();
+        let angle_step = fov_rad / self.num_rays as f32;
+
+        (0..self.num_rays)
+            .map(|i| {
+                let ray_angle = base_angle + (i as f32 - self.num_rays as f32 / 2.0) * angle_step;
+                let mut hit = self.cast_ray(map, player_pos, ray_angle);
+                
+                // Check for entities along this ray
+                if let Some((entity_idx, entity_dist)) = self.find_entity_in_ray(
+                    entities,
+                    player_pos,
+                    ray_angle,
+                    hit.distance,
+                ) {
+                    // Entity is closer than wall, so it's visible
+                    if entity_dist < hit.distance {
+                        hit.hit_entity = Some(entity_idx);
+                        hit.distance = entity_dist;
+                    }
+                }
+                
+                hit
+            })
+            .collect()
+    }
+
+    /// Finds the closest entity along a ray.
+    fn find_entity_in_ray(
+        &self,
+        entities: &[&Entity],
+        player_pos: Position,
+        ray_angle: f32,
+        max_distance: f32,
+    ) -> Option<(usize, f32)> {
+        let ray_dir_x = ray_angle.cos();
+        let ray_dir_y = ray_angle.sin();
+
+        entities
+            .iter()
+            .enumerate()
+            .filter(|(_, entity)| entity.position != player_pos)
+            .filter_map(|(idx, entity)| {
+                // Calculate vector from player to entity
+                let dx = entity.position.x as f32 + 0.5 - (player_pos.x as f32 + 0.5);
+                let dy = entity.position.y as f32 + 0.5 - (player_pos.y as f32 + 0.5);
+                let distance = (dx * dx + dy * dy).sqrt();
+
+                if distance > max_distance || distance < 0.1 {
+                    return None;
+                }
+
+                // Calculate the perpendicular distance from the ray to the entity
+                // Using cross product to get perpendicular distance
+                let cross = dx * ray_dir_y - dy * ray_dir_x;
+                let perp_dist = cross.abs();
+
+                // Entity must be close to the ray (within 0.5 units for a tile)
+                if perp_dist < 0.5 {
+                    // Also check if entity is in front of the ray (dot product > 0)
+                    let dot = dx * ray_dir_x + dy * ray_dir_y;
+                    if dot > 0.0 {
+                        Some((idx, distance))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            })
+            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+    }
+
     /// Gets the height of a wall slice based on distance.
     pub fn get_wall_height(&self, distance: f32, screen_height: u16) -> u16 {
         if distance < 0.1 {
@@ -180,42 +293,53 @@ impl Raycaster {
         depth_char
     }
 
-    /// Finds entities visible in a ray.
-    pub fn find_entities_in_ray<'a>(
-        &self,
-        entities: &'a [Entity],
-        player_pos: Position,
-        ray_angle: f32,
-        max_distance: f32,
-    ) -> Option<(&'a Entity, f32)> {
-        let _ray_dir_x = ray_angle.cos();
-        let _ray_dir_y = ray_angle.sin();
-
-        entities
-            .iter()
-            .filter(|entity| entity.position != player_pos)
-            .filter_map(|entity| {
-                // Calculate vector from player to entity
-                let dx = entity.position.x as f32 - player_pos.x as f32;
-                let dy = entity.position.y as f32 - player_pos.y as f32;
-                let distance = (dx * dx + dy * dy).sqrt();
-
-                if distance > max_distance {
-                    return None;
-                }
-
-                // Calculate angle to entity
-                let angle_to_entity = dy.atan2(dx);
-                let angle_diff = (angle_to_entity - ray_angle).abs();
-
-                // Check if entity is within a narrow cone around the ray
-                if angle_diff < 0.1 {
-                    Some((entity, distance))
-                } else {
-                    None
-                }
-            })
-            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+    /// Returns the ASCII character for an entity at given distance, line, and ray information.
+    pub fn get_entity_char(&self, entity: &Entity, ray: &RayHit, line: usize) -> char {
+        // Use entity's ASCII art if available
+        if !entity.ascii_art_3d.is_empty() && line < entity.ascii_art_3d.len() {
+            let art_line = &entity.ascii_art_3d[line];
+            let art_width = art_line.chars().count();
+            
+            if art_width == 0 {
+                return entity.glyph;
+            }
+            
+            // Calculate angle from entity to ray
+            let entity_x = entity.position.x as f32 + 0.5;
+            let entity_y = entity.position.y as f32 + 0.5;
+            let player_x = ray.ray_start.x as f32 + 0.5;
+            let player_y = ray.ray_start.y as f32 + 0.5;
+            
+            // Vector from player to entity
+            let dx = entity_x - player_x;
+            let dy = entity_y - player_y;
+            
+            // Angle from player to entity
+            let entity_angle = dy.atan2(dx);
+            
+            // Difference between ray angle and entity angle
+            let mut angle_diff = ray.ray_angle - entity_angle;
+            
+            // Normalize angle difference to [-PI, PI]
+            while angle_diff > std::f32::consts::PI {
+                angle_diff -= 2.0 * std::f32::consts::PI;
+            }
+            while angle_diff < -std::f32::consts::PI {
+                angle_diff += 2.0 * std::f32::consts::PI;
+            }
+            
+            // Map angle difference to horizontal position in ASCII art
+            // Wider spread for entities that appear larger
+            let entity_angular_width = 0.5; // Entity appears 0.5 radians wide
+            let t = (angle_diff / entity_angular_width + 0.5).clamp(0.0, 1.0);
+            let x_pos = (t * art_width as f32) as usize;
+            let x_pos = x_pos.min(art_width - 1);
+            
+            art_line.chars().nth(x_pos).unwrap_or('?')
+        } else {
+            // Fallback to glyph
+            entity.glyph
+        }
     }
 }
 

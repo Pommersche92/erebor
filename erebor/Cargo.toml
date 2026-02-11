@@ -1,0 +1,13 @@
+[package]
+name = "erebor"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "erebor"
+path = "src/main.rs"
+
+[dependencies]
+erebor-engine = { path = "../erebor-engine" }
+ratatui = "0.28"
+crossterm = "0.28"
